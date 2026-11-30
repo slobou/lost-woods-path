@@ -262,5 +262,3 @@ fn record_clear(env: &Env, player: &Address, streak: u32) {
 
 #[cfg(test)]
 mod test;
-
-// score board uses persistent storage with long TTL

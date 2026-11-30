@@ -138,3 +138,65 @@ fn ttl_se_renueva_al_acertar() {
             .get_ttl(&DataKey::Run(player.clone()))
     });
     assert_eq!(ttl, RUN_TTL_EXTEND_TO);
+}
+
+#[test]
+fn ttl_largo_en_puntaje_tras_limpiar() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let mut run = client.get_run(&player);
+    for _ in 0..PATHS_TO_CLEAR {
+        let correct = derive_correct_path(run.seed, run.step);
+        run = client.choose_path(&player, &path_from(correct));
+    }
+    let ttl = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Score(player.clone()))
+    });
+    assert_eq!(ttl, SCORE_TTL_EXTEND_TO);
+}
+
+#[test]
+fn corrida_expira_con_el_fog() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    assert!(client.try_get_run(&player).is_ok());
+
+    // Advance past the temporary live_until so the fog erases the run.
+    let seq = env.ledger().sequence();
+    env.ledger().set(LedgerInfo {
+        sequence_number: seq + RUN_TTL_EXTEND_TO + 1,
+        ..env.ledger().get()
+    });
+
+    assert_eq!(client.try_get_run(&player), Err(Ok(Error::NoActiveRun)));
+    assert_eq!(
+        client.try_choose_path(&player, &Path::Left),
+        Err(Ok(Error::NoActiveRun))
+    );
+}
+
+#[test]
+#[should_panic]
+fn start_sin_auth_falla() {
+    let (env, client) = setup();
+    let player = Address::generate(&env);
+    client.start_run(&player);
+}
+
+#[test]
+fn mejor_racha_parcial_se_guarda() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let mut run = client.get_run(&player);
+    for _ in 0..2 {
+        let correct = derive_correct_path(run.seed, run.step);
+        run = client.choose_path(&player, &path_from(correct));
+    }
+    let wrong = (derive_correct_path(run.seed, run.step) + 1) % 3;
+    client.choose_path(&player, &path_from(wrong));
+    let score = client.get_score(&player);
+    assert_eq!(score.best_streak, 2);
+    assert_eq!(score.clears, 0);
+}

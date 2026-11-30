@@ -78,3 +78,63 @@ fn racha_limpia_el_bosque() {
     assert_eq!(run.streak, PATHS_TO_CLEAR);
     let score = client.get_score(&player);
     assert_eq!(score.clears, 1);
+    assert_eq!(score.best_streak, PATHS_TO_CLEAR);
+    assert_eq!(client.global_best(), PATHS_TO_CLEAR);
+}
+
+#[test]
+fn no_dos_caminatas_a_la_vez() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    assert_eq!(
+        client.try_start_run(&player),
+        Err(Ok(Error::AlreadyWalking))
+    );
+}
+
+#[test]
+fn sin_corrida_activa_falla() {
+    let (env, client) = setup();
+    env.mock_all_auths();
+    let player = Address::generate(&env);
+    assert_eq!(client.try_get_run(&player), Err(Ok(Error::NoActiveRun)));
+    assert_eq!(
+        client.try_choose_path(&player, &Path::Center),
+        Err(Ok(Error::NoActiveRun))
+    );
+}
+
+#[test]
+fn derive_path_es_determinista() {
+    assert_eq!(derive_correct_path(42, 0), derive_correct_path(42, 0));
+    assert_ne!(derive_correct_path(42, 0), derive_correct_path(42, 1));
+    for step in 0..20 {
+        assert!(derive_correct_path(7, step) < 3);
+    }
+}
+
+#[test]
+fn ttl_corto_en_corrida_activa() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let ttl = env.as_contract(&client.address, || {
+        env.storage()
+            .temporary()
+            .get_ttl(&DataKey::Run(player.clone()))
+    });
+    assert_eq!(ttl, RUN_TTL_EXTEND_TO);
+}
+
+#[test]
+fn ttl_se_renueva_al_acertar() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let run = client.get_run(&player);
+    let correct = derive_correct_path(run.seed, run.step);
+    client.choose_path(&player, &path_from(correct));
+    let ttl = env.as_contract(&client.address, || {
+        env.storage()
+            .temporary()
+            .get_ttl(&DataKey::Run(player.clone()))
+    });
+    assert_eq!(ttl, RUN_TTL_EXTEND_TO);

@@ -262,4 +262,3 @@ fn record_clear(env: &Env, player: &Address, streak: u32) {
 
 #[cfg(test)]
 mod test;
-

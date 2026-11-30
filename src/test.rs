@@ -1,0 +1,80 @@
+use super::*;
+use soroban_sdk::testutils::storage::{Persistent as _, Temporary as _};
+use soroban_sdk::testutils::{Address as _, Ledger, LedgerInfo};
+
+fn setup() -> (Env, LostWoodsPathClient<'static>) {
+    let env = Env::default();
+    let id = env.register(LostWoodsPath, ());
+    let client = LostWoodsPathClient::new(&env, &id);
+    (env, client)
+}
+
+fn start(env: &Env, client: &LostWoodsPathClient<'static>) -> Address {
+    env.mock_all_auths();
+    let player = Address::generate(env);
+    let run = client.start_run(&player);
+    assert_eq!(run.status, RunStatus::Walking);
+    assert_eq!(run.streak, 0);
+    assert_eq!(run.step, 0);
+    player
+}
+
+fn path_from(n: u32) -> Path {
+    match n {
+        0 => Path::Left,
+        1 => Path::Center,
+        _ => Path::Right,
+    }
+}
+
+#[test]
+fn start_run_crea_caminata() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let run = client.get_run(&player);
+    assert_eq!(run.status, RunStatus::Walking);
+    assert_eq!(client.paths_to_clear(), PATHS_TO_CLEAR);
+}
+
+#[test]
+fn camino_correcto_aumenta_racha() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let run = client.get_run(&player);
+    let correct = derive_correct_path(run.seed, run.step);
+    let next = client.choose_path(&player, &path_from(correct));
+    assert_eq!(next.streak, 1);
+    assert_eq!(next.step, 1);
+    assert_eq!(next.status, RunStatus::Walking);
+}
+
+#[test]
+fn camino_incorrecto_pierde() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let run = client.get_run(&player);
+    let correct = derive_correct_path(run.seed, run.step);
+    let wrong = (correct + 1) % 3;
+    let lost = client.choose_path(&player, &path_from(wrong));
+    assert_eq!(lost.status, RunStatus::Lost);
+    assert_eq!(lost.streak, 0);
+    assert_eq!(
+        client.try_choose_path(&player, &Path::Left),
+        Err(Ok(Error::RunFinished))
+    );
+}
+
+#[test]
+fn racha_limpia_el_bosque() {
+    let (env, client) = setup();
+    let player = start(&env, &client);
+    let mut run = client.get_run(&player);
+    for _ in 0..PATHS_TO_CLEAR {
+        assert_eq!(run.status, RunStatus::Walking);
+        let correct = derive_correct_path(run.seed, run.step);
+        run = client.choose_path(&player, &path_from(correct));
+    }
+    assert_eq!(run.status, RunStatus::Cleared);
+    assert_eq!(run.streak, PATHS_TO_CLEAR);
+    let score = client.get_score(&player);
+    assert_eq!(score.clears, 1);

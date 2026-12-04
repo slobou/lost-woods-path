@@ -12,20 +12,25 @@ import {
 import { MENSAJE_RED, signTx } from "./wallet";
 
 export const CONTRACT_ID =
-  process.env.NEXT_PUBLIC_CONTRACT_ID || "CCJQQI45HLQJNEYWOXRTAFDRWBRVKKNACLBLOGDZ73A62XAXNQVDPLEB";
+  process.env.NEXT_PUBLIC_CONTRACT_ID || "CBXKTPFPIAJKR6IVGTERNDU6BAAB7TJZQIQKZ647AP4RPMYJSKGKBIZG";
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const urlFriendbot = (a: string) => `https://friendbot.stellar.org/?addr=${a}`;
 export const urlTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const urlContrato = `https://stellar.expert/explorer/testnet/contract/${CONTRACT_ID}`;
 
 export type PathName = "Left" | "Center" | "Right";
-export type RunStatus = "Walking" | "Cleared" | "Lost";
+export type RunStatus = "Walking" | "Cleared" | "Lost" | "Banked";
 
 export type Run = {
   player: string;
   seed: string;
   step: number;
   streak: number;
+  hearts: number;
+  lantern: number;
+  chamber: number;
+  omen: number;
+  gems: number;
   status: RunStatus;
   started_ledger: number;
 };
@@ -33,7 +38,20 @@ export type Run = {
 export type ScoreBoard = {
   best_streak: number;
   clears: number;
+  best_gems: number;
+  banks: number;
   last_clear_ledger: number;
+};
+
+export const PATH_VALUE: Record<PathName, number> = { Left: 0, Center: 1, Right: 2 };
+
+export const CHAMBERS = ["Arboleda Exterior", "Hondonada de Niebla", "Santuario Ámbar", "Puerta del Guardián"];
+
+export const OMEN_TEXT: Record<number, string> = {
+  0: "El bosque guarda silencio.",
+  1: "Un pájaro de musgo canta hacia el oeste.",
+  2: "El musgo brilla en el sendero del frente.",
+  3: "El viento trae resinácea desde el este.",
 };
 
 let alCambiarFase: ((fase: string) => void) | null = null;
@@ -49,7 +67,9 @@ const ERRORES: Record<number, string> = {
   1: "Ya tienes una caminata activa en el bosque.",
   2: "No hay corrida activa — la niebla se llevó el rastro (TTL expirado) o aún no empezaste.",
   3: "Esta corrida ya terminó. Empieza otra.",
-  4: "Camino inválido.",
+  4: "Camino inválido (usa 0, 1 o 2).",
+  5: "El farol espiritual se apagó. Te perdiste en la niebla.",
+  6: "No hay nada que guardar aún — da al menos un paso correcto.",
 };
 
 function textoDe(err: unknown): string {
@@ -70,6 +90,9 @@ function textoDe(err: unknown): string {
 
 function traducir(err: unknown): Error {
   const texto = textoDe(err);
+  if (/InvalidAction|WasmVm/i.test(texto)) {
+    return new Error("La red rechazó la acción (encoding). Recarga e intenta de nuevo.");
+  }
   if (/main ?net|test ?net|network passphrase|wrong network/i.test(texto)) return new Error(MENSAJE_RED);
   const m = texto.match(/Error\(Contract, #(\d+)\)/);
   if (m && ERRORES[Number(m[1])]) return new Error(ERRORES[Number(m[1])]);
@@ -78,13 +101,14 @@ function traducir(err: unknown): Error {
   }
   if (/User declined|rejected|denied|closed|cancel/i.test(texto)) return new Error("Cancelaste la firma en la wallet.");
   if (!texto || texto === "{}") return new Error("La wallet no pudo firmar. Revisa que esté en Testnet.");
-  return new Error(texto.length > 160 ? `${texto.slice(0, 160)}…` : texto);
+  return new Error(texto.length > 180 ? `${texto.slice(0, 180)}…` : texto);
 }
 
 const addr = (a: string) => nativeToScVal(a, { type: "address" });
 
+/** Path must be ScU32 — integer enum / plain u32. Never send a symbol vec. */
 function pathVal(path: PathName) {
-  return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(path)]);
+  return nativeToScVal(PATH_VALUE[path], { type: "u32" });
 }
 
 function statusOf(raw: unknown): RunStatus {
@@ -99,6 +123,11 @@ function mapRun(raw: Record<string, unknown>): Run {
     seed: String(raw.seed),
     step: Number(raw.step),
     streak: Number(raw.streak),
+    hearts: Number(raw.hearts),
+    lantern: Number(raw.lantern),
+    chamber: Number(raw.chamber),
+    omen: Number(raw.omen),
+    gems: Number(raw.gems),
     status: statusOf(raw.status),
     started_ledger: Number(raw.started_ledger),
   };
@@ -158,6 +187,11 @@ export async function choosePathOnChain(quien: string, path: PathName) {
   return { hash: r.hash, run: mapRun(r.valor as Record<string, unknown>) };
 }
 
+export async function bankRunOnChain(quien: string) {
+  const r = await enviar("bank_run", [addr(quien)], quien);
+  return { hash: r.hash, run: mapRun(r.valor as Record<string, unknown>) };
+}
+
 export async function leerRun(quien: string): Promise<Run | null> {
   try {
     const raw = (await simular(contrato().call("get_run", addr(quien)), quien)) as Record<string, unknown>;
@@ -173,10 +207,12 @@ export async function leerScore(quien: string): Promise<ScoreBoard> {
     return {
       best_streak: Number(raw.best_streak),
       clears: Number(raw.clears),
+      best_gems: Number(raw.best_gems ?? 0),
+      banks: Number(raw.banks ?? 0),
       last_clear_ledger: Number(raw.last_clear_ledger),
     };
   } catch {
-    return { best_streak: 0, clears: 0, last_clear_ledger: 0 };
+    return { best_streak: 0, clears: 0, best_gems: 0, banks: 0, last_clear_ledger: 0 };
   }
 }
 
@@ -188,9 +224,9 @@ export async function leerGlobalBest(quien: string): Promise<number> {
   }
 }
 
-export async function leerPathsToClear(quien: string): Promise<number> {
+export async function leerStepsToClear(quien: string): Promise<number> {
   try {
-    return Number(await simular(contrato().call("paths_to_clear"), quien));
+    return Number(await simular(contrato().call("steps_to_clear"), quien));
   } catch {
     return 5;
   }

@@ -1,37 +1,28 @@
-//! Bosque Perdido — Lost Woods Path
+//! Bosque del Velo — Lost Woods Path (Pura Vida Arcade)
 //!
-//! A short pathfinding run on Soroban. Each step the walker picks Left,
-//! Center, or Right. One path is correct; the others end the run. A streak
-//! of correct picks clears the grove.
-//!
-//! Active runs live in temporary storage with a short TTL: linger too long
-//! and the fog erases the trail (the entry expires). Successful steps and
-//! clears renew TTL; cleared runs and high scores use persistent storage
-//! with a longer life.
+//! Walk chambers of a fog-bound grove. Each step pick Left / Center / Right
+//! (as u32 0/1/2). Wrong picks cost hearts; spirit-lantern fuel burns every
+//! attempt and recovers on correct steps. A short temporary TTL is the fog
+//! itself — linger and the trail vanishes. Bank progress or clear the
+//! guardian gate for a lasting score on persistent storage.
 #![no_std]
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env};
 
-/// Correct picks needed to clear the grove.
-pub const PATHS_TO_CLEAR: u32 = 5;
+/// Correct picks needed to pass the guardian gate.
+pub const STEPS_TO_CLEAR: u32 = 5;
+pub const HEARTS_START: u32 = 3;
+pub const LANTERN_MAX: u32 = 8;
+pub const LANTERN_START: u32 = 6;
+/// Lantern restored on a correct step (after the burn of 1).
+pub const LANTERN_RESTORE: u32 = 2;
 
-/// Active run (temporary): renew when live_until is within this many ledgers.
+/// Active run (temporary): fog threshold / extend.
 pub const RUN_TTL_THRESHOLD: u32 = 100;
-/// Active run: extend live_until this many ledgers ahead (~20 min on Testnet).
 pub const RUN_TTL_EXTEND_TO: u32 = 250;
 
-/// Cleared runs / scores (persistent): threshold before renewing.
+/// Scores / clears (persistent): long life.
 pub const SCORE_TTL_THRESHOLD: u32 = 17_280;
-/// Cleared runs / scores: long extend (~30 days).
 pub const SCORE_TTL_EXTEND_TO: u32 = 518_400;
-
-#[contracttype]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum Path {
-    Left = 0,
-    Center = 1,
-    Right = 2,
-}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -39,6 +30,7 @@ pub enum RunStatus {
     Walking,
     Cleared,
     Lost,
+    Banked,
 }
 
 #[contracttype]
@@ -48,6 +40,13 @@ pub struct Run {
     pub seed: u64,
     pub step: u32,
     pub streak: u32,
+    pub hearts: u32,
+    pub lantern: u32,
+    /// 0 OuterGrove, 1 MistHollow, 2 AmberShrine, 3 GuardGate
+    pub chamber: u32,
+    /// Hint for the *next* pick: 0 silence, 1 Left, 2 Center, 3 Right (~2/3 accurate).
+    pub omen: u32,
+    pub gems: u32,
     pub status: RunStatus,
     pub started_ledger: u32,
 }
@@ -57,17 +56,16 @@ pub struct Run {
 pub struct ScoreBoard {
     pub best_streak: u32,
     pub clears: u32,
+    pub best_gems: u32,
+    pub banks: u32,
     pub last_clear_ledger: u32,
 }
 
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    /// Active run — temporary storage (short fog TTL).
     Run(Address),
-    /// Per-player high score — persistent.
     Score(Address),
-    /// Best clear streak seen on this contract — persistent.
     GlobalBest,
 }
 
@@ -79,6 +77,8 @@ pub enum Error {
     NoActiveRun = 2,
     RunFinished = 3,
     InvalidPath = 4,
+    NoLantern = 5,
+    NothingToBank = 6,
 }
 
 #[contract]
@@ -88,7 +88,6 @@ pub struct LostWoodsPath;
 impl LostWoodsPath {
     pub fn __constructor(_env: Env) {}
 
-    /// Start a new walk. Fails if a living temporary run already exists.
     pub fn start_run(env: Env, player: Address) -> Result<Run, Error> {
         player.require_auth();
         let key = DataKey::Run(player.clone());
@@ -101,11 +100,17 @@ impl LostWoodsPath {
         }
 
         let seed = make_seed(&env);
+        let omen = make_omen(seed, 0, derive_correct_path(seed, 0));
         let run = Run {
             player: player.clone(),
             seed,
             step: 0,
             streak: 0,
+            hearts: HEARTS_START,
+            lantern: LANTERN_START,
+            chamber: 0,
+            omen,
+            gems: 0,
             status: RunStatus::Walking,
             started_ledger: env.ledger().sequence(),
         };
@@ -114,8 +119,71 @@ impl LostWoodsPath {
         Ok(run)
     }
 
-    /// Choose Left / Center / Right for the current step.
-    pub fn choose_path(env: Env, player: Address, path: Path) -> Result<Run, Error> {
+    /// `path` is 0 Left, 1 Center, 2 Right (plain u32 — not a symbol enum).
+    pub fn choose_path(env: Env, player: Address, path: u32) -> Result<Run, Error> {
+        player.require_auth();
+        if path > 2 {
+            return Err(Error::InvalidPath);
+        }
+        let key = DataKey::Run(player.clone());
+        let temp = env.storage().temporary();
+        let mut run: Run = temp.get(&key).ok_or(Error::NoActiveRun)?;
+        if run.status != RunStatus::Walking {
+            return Err(Error::RunFinished);
+        }
+        if run.lantern == 0 {
+            run.status = RunStatus::Lost;
+            temp.set(&key, &run);
+            temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
+            return Err(Error::NoLantern);
+        }
+
+        // Every attempt burns spirit light.
+        run.lantern -= 1;
+
+        let correct = derive_correct_path(run.seed, run.step);
+        if path != correct {
+            if run.hearts > 0 {
+                run.hearts -= 1;
+            }
+            if run.hearts == 0 || run.lantern == 0 {
+                run.status = RunStatus::Lost;
+                temp.set(&key, &run);
+                temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
+                touch_score(&env, &player, run.streak, run.gems, false, false);
+                return Ok(run);
+            }
+            // Still alive: new omen for the same step (trail reshuffles).
+            run.omen = make_omen(run.seed ^ (run.step as u64 + 17), run.step, correct);
+            temp.set(&key, &run);
+            temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
+            return Ok(run);
+        }
+
+        run.streak += 1;
+        run.step += 1;
+        run.gems += 1;
+        run.lantern = (run.lantern + LANTERN_RESTORE).min(LANTERN_MAX);
+        run.chamber = chamber_for(run.streak);
+        run.omen = make_omen(run.seed, run.step, derive_correct_path(run.seed, run.step));
+
+        if run.streak >= STEPS_TO_CLEAR {
+            run.status = RunStatus::Cleared;
+            run.chamber = 3;
+            temp.set(&key, &run);
+            temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
+            touch_score(&env, &player, run.streak, run.gems, true, false);
+            return Ok(run);
+        }
+
+        temp.set(&key, &run);
+        temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
+        touch_score(&env, &player, run.streak, run.gems, false, false);
+        Ok(run)
+    }
+
+    /// Leave the grove early: keep streak/gems on the board without a clear.
+    pub fn bank_run(env: Env, player: Address) -> Result<Run, Error> {
         player.require_auth();
         let key = DataKey::Run(player.clone());
         let temp = env.storage().temporary();
@@ -123,41 +191,16 @@ impl LostWoodsPath {
         if run.status != RunStatus::Walking {
             return Err(Error::RunFinished);
         }
-
-        let correct = derive_correct_path(run.seed, run.step);
-        let picked = path_to_u32(path);
-        if picked > 2 {
-            return Err(Error::InvalidPath);
+        if run.streak == 0 && run.gems == 0 {
+            return Err(Error::NothingToBank);
         }
-
-        if picked != correct {
-            run.status = RunStatus::Lost;
-            temp.set(&key, &run);
-            // Brief TTL so the player can still read the loss; then fog takes it.
-            temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
-            touch_best_streak(&env, &player, run.streak);
-            return Ok(run);
-        }
-
-        run.streak += 1;
-        run.step += 1;
-
-        if run.streak >= PATHS_TO_CLEAR {
-            run.status = RunStatus::Cleared;
-            temp.set(&key, &run);
-            temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
-            record_clear(&env, &player, run.streak);
-            return Ok(run);
-        }
-
+        run.status = RunStatus::Banked;
         temp.set(&key, &run);
-        // Successful step: push the fog back (renew short TTL).
         temp.extend_ttl(&key, RUN_TTL_THRESHOLD, RUN_TTL_EXTEND_TO);
-        touch_best_streak(&env, &player, run.streak);
+        touch_score(&env, &player, run.streak, run.gems, false, true);
         Ok(run)
     }
 
-    /// Read the active run, or error if the fog already erased it.
     pub fn get_run(env: Env, player: Address) -> Result<Run, Error> {
         env.storage()
             .temporary()
@@ -165,19 +208,13 @@ impl LostWoodsPath {
             .ok_or(Error::NoActiveRun)
     }
 
-    /// Per-player score board (best streak + clear count).
     pub fn get_score(env: Env, player: Address) -> ScoreBoard {
         env.storage()
             .persistent()
             .get(&DataKey::Score(player))
-            .unwrap_or(ScoreBoard {
-                best_streak: 0,
-                clears: 0,
-                last_clear_ledger: 0,
-            })
+            .unwrap_or(empty_score())
     }
 
-    /// Highest clear streak recorded on this deployment.
     pub fn global_best(env: Env) -> u32 {
         env.storage()
             .persistent()
@@ -185,30 +222,40 @@ impl LostWoodsPath {
             .unwrap_or(0u32)
     }
 
-    /// How many correct picks clear the grove.
-    pub fn paths_to_clear(_env: Env) -> u32 {
-        PATHS_TO_CLEAR
+    pub fn steps_to_clear(_env: Env) -> u32 {
+        STEPS_TO_CLEAR
     }
 }
 
-fn path_to_u32(path: Path) -> u32 {
-    match path {
-        Path::Left => 0,
-        Path::Center => 1,
-        Path::Right => 2,
-    }
-}
-
-/// Fair path for `step`: mix the run seed with the step index.
-/// Seed is fixed at `start_run` from ledger sequence, timestamp, and PRNG
-/// (PRNG itself is ledger-seeded on Soroban), so the walker cannot pick the
-/// seed, and every step is deterministic given that seed.
 pub fn derive_correct_path(seed: u64, step: u32) -> u32 {
     let mixed = seed
         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
         .wrapping_add((step as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F))
         .wrapping_add(0x85EB_CA77_C2B2_AE63);
     (mixed % 3) as u32
+}
+
+/// ~2/3 of omens point at the true path; the rest mislead.
+pub fn make_omen(seed: u64, step: u32, correct: u32) -> u32 {
+    let roll = seed
+        .wrapping_mul(0xD1B5_4A32_D192_ED03)
+        .wrapping_add((step as u64).wrapping_mul(0xA076_1D64_78BD_642F));
+    if roll % 3 == 0 {
+        // Misleading omen.
+        let wrong = (correct + 1 + ((roll >> 3) % 2) as u32) % 3;
+        wrong + 1
+    } else {
+        correct + 1
+    }
+}
+
+pub fn chamber_for(streak: u32) -> u32 {
+    match streak {
+        0 | 1 => 0,
+        2 | 3 => 1,
+        4 => 2,
+        _ => 3,
+    }
 }
 
 fn make_seed(env: &Env) -> u64 {
@@ -221,42 +268,54 @@ fn make_seed(env: &Env) -> u64 {
         ^ noise
 }
 
-fn touch_best_streak(env: &Env, player: &Address, streak: u32) {
-    let key = DataKey::Score(player.clone());
-    let persist = env.storage().persistent();
-    let mut board: ScoreBoard = persist.get(&key).unwrap_or(ScoreBoard {
+fn empty_score() -> ScoreBoard {
+    ScoreBoard {
         best_streak: 0,
         clears: 0,
+        best_gems: 0,
+        banks: 0,
         last_clear_ledger: 0,
-    });
-    if streak > board.best_streak {
-        board.best_streak = streak;
-        persist.set(&key, &board);
-        persist.extend_ttl(&key, SCORE_TTL_THRESHOLD, SCORE_TTL_EXTEND_TO);
     }
 }
 
-fn record_clear(env: &Env, player: &Address, streak: u32) {
+fn touch_score(
+    env: &Env,
+    player: &Address,
+    streak: u32,
+    gems: u32,
+    cleared: bool,
+    banked: bool,
+) {
     let key = DataKey::Score(player.clone());
     let persist = env.storage().persistent();
-    let mut board: ScoreBoard = persist.get(&key).unwrap_or(ScoreBoard {
-        best_streak: 0,
-        clears: 0,
-        last_clear_ledger: 0,
-    });
-    board.clears += 1;
+    let mut board: ScoreBoard = persist.get(&key).unwrap_or(empty_score());
+    let mut changed = false;
     if streak > board.best_streak {
         board.best_streak = streak;
+        changed = true;
     }
-    board.last_clear_ledger = env.ledger().sequence();
-    persist.set(&key, &board);
-    persist.extend_ttl(&key, SCORE_TTL_THRESHOLD, SCORE_TTL_EXTEND_TO);
-
-    let best_key = DataKey::GlobalBest;
-    let current: u32 = persist.get(&best_key).unwrap_or(0);
-    if streak > current {
-        persist.set(&best_key, &streak);
-        persist.extend_ttl(&best_key, SCORE_TTL_THRESHOLD, SCORE_TTL_EXTEND_TO);
+    if gems > board.best_gems {
+        board.best_gems = gems;
+        changed = true;
+    }
+    if cleared {
+        board.clears += 1;
+        board.last_clear_ledger = env.ledger().sequence();
+        changed = true;
+        let best_key = DataKey::GlobalBest;
+        let current: u32 = persist.get(&best_key).unwrap_or(0);
+        if streak > current {
+            persist.set(&best_key, &streak);
+            persist.extend_ttl(&best_key, SCORE_TTL_THRESHOLD, SCORE_TTL_EXTEND_TO);
+        }
+    }
+    if banked {
+        board.banks += 1;
+        changed = true;
+    }
+    if changed {
+        persist.set(&key, &board);
+        persist.extend_ttl(&key, SCORE_TTL_THRESHOLD, SCORE_TTL_EXTEND_TO);
     }
 }
 

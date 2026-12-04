@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0b1a0e;
-  --bg-2: #12281a;
-  --card: #102416cc;
-  --border: #2f5a36;
-  --text: #f2f7e9;
-  --dim: #a9c4a0;
-  --green: #4fbf4a;
-  --gold: #f4c83a;
-  --red: #d8382c;
+  --bg: #8fd3f4;
+  --bg-2: #b8e986;
+  --card: #fff8e8ee;
+  --border: #3a8f4a;
+  --text: #1a2e14;
+  --dim: #4a6a40;
+  --green: #2f8a36;
+  --gold: #e6a023;
+  --red: #e04545;
+  --sky: #5ec8f0;
   --pixel: var(--font-pixel);
   --body: var(--font-body);
 }
@@ -19,7 +20,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
@@ -27,26 +28,25 @@ body {
   min-height: 100vh;
   color: var(--text);
   font-family: var(--body), ui-monospace, monospace;
-  font-size: 20px;
+  font-size: 21px;
   background:
-    radial-gradient(900px 500px at 15% -10%, #2a6a2c55, transparent 60%),
-    radial-gradient(700px 400px at 100% 100%, #8a5a1a33, transparent 60%),
-    repeating-linear-gradient(0deg, transparent 0 3px, #00000018 3px 4px),
-    var(--bg);
+    radial-gradient(900px 480px at 20% -10%, #ffe08a88, transparent 55%),
+    radial-gradient(700px 400px at 100% 100%, #7adf4a55, transparent 55%),
+    linear-gradient(180deg, #7ec8f5 0%, #b8e986 55%, #8fd36a 100%);
 }
 
 a {
-  color: var(--gold);
+  color: #0b6e4f;
 }
 
 .pixel-title {
   font-family: var(--pixel), monospace;
   font-weight: 400;
   line-height: 1.45;
-  color: var(--gold);
+  color: #c98f1a;
   text-shadow:
-    4px 4px #6b3d10,
-    -2px -2px #14110f;
+    3px 3px #6b3d10,
+    -1px -1px #fff8;
 }
 
 .pixel {
@@ -56,36 +56,28 @@ a {
 
 .card {
   background: var(--card);
-  border: 3px solid var(--border);
+  border: 4px solid var(--border);
   padding: 1.1rem;
-  box-shadow: 4px 4px #0008;
+  box-shadow: 5px 5px #0005;
 }
 
 .btn {
   font-family: var(--pixel), monospace;
-  color: var(--text);
-  background: var(--bg-2);
+  color: #f2f7e9;
+  background: #2f8a36;
   cursor: pointer;
   border: 3px solid #14110f;
   padding: 0.7rem 1rem;
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   line-height: 1.5;
-  transition: transform 50ms;
   box-shadow:
     inset -3px -3px #0005,
-    inset 3px 3px #fff2,
-    3px 3px #000a;
+    inset 3px 3px #fff3,
+    3px 3px #0007;
 }
 
 .btn:hover:not(:disabled) {
-  filter: brightness(1.15);
-}
-
-.btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow:
-    inset -3px -3px #0005,
-    1px 1px #000a;
+  filter: brightness(1.08);
 }
 
 .btn:disabled {
@@ -93,54 +85,63 @@ a {
   cursor: wait;
 }
 
-.btn-primary {
-  background: #2f8a36;
-}
-
 .btn-gold {
   color: #1c1003;
-  background: #c98f1a;
+  background: #f4c83a;
 }
 
 .btn-ghost {
+  color: var(--text);
+  background: #fff8;
   border-color: var(--border);
-  background: transparent;
 }
 
 .hud-chip {
-  border: 2px solid var(--border);
-  background: #0005;
-  padding: 0.35rem 0.7rem;
-  min-width: 4.5rem;
+  border: 3px solid var(--border);
+  background: #fff9;
+  padding: 0.3rem 0.65rem;
+  min-width: 4.2rem;
 }
 
 .hud-chip small {
   font-family: var(--pixel), monospace;
   color: var(--dim);
-  font-size: 0.42rem;
+  font-size: 0.4rem;
   display: block;
 }
 
 .hud-chip strong {
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   line-height: 1.2;
 }
 
 .heart {
   color: var(--red);
-  letter-spacing: 1px;
 }
 
-.flash-ok {
-  animation: 0.45s ease flash-ok;
+.pad-btn {
+  font-family: var(--pixel), monospace;
+  width: 52px;
+  height: 52px;
+  border: 3px solid #14110f;
+  background: #2f8a36;
+  color: #fff;
+  font-size: 1rem;
+  box-shadow: 3px 3px #0006;
 }
 
-@keyframes flash-ok {
-  0% {
-    filter: brightness(1.6);
-  }
-  100% {
-    filter: none;
+.pad-atk {
+  background: #c98f1a;
+  color: #1c1003;
+}
+
+.bob {
+  animation: 1.1s steps(2, end) infinite bob;
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-4px);
   }
 }
 
@@ -148,22 +149,12 @@ a {
   width: 14px;
   height: 14px;
   background: var(--gold);
-  animation: 0.6s steps(4, end) infinite spin;
   display: inline-block;
+  animation: 0.6s steps(4, end) infinite spin;
 }
 
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-.bob {
-  animation: 1.2s steps(2, end) infinite bob;
-}
-
-@keyframes bob {
-  50% {
-    transform: translateY(-4px);
   }
 }

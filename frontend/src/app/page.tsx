@@ -1,34 +1,27 @@
 "use client";
 
-import { ForestScene } from "@/components/ForestScene";
+import { GameCanvas } from "@/components/GameCanvas";
 import {
-  CHAMBERS,
   CONTRACT_ID,
-  OMEN_TEXT,
-  PathName,
-  Run,
+  RunResult,
   ScoreBoard,
-  bankRunOnChain,
-  choosePathOnChain,
+  checkpointOnChain,
   escucharFase,
   leerGlobalBest,
   leerRun,
   leerScore,
-  leerStepsToClear,
   startRunOnChain,
+  submitRunOnChain,
   urlContrato,
   urlFriendbot,
   urlTx,
 } from "@/lib/chain";
+import { GEMS_TO_CLEAR, MAX_STEPS, SimState, scoreOf } from "@/lib/sim";
+import { unlockAudio, sfx } from "@/lib/sound";
 import { connectWallet, disconnectWallet } from "@/lib/wallet";
-import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 
-const PATHS: { id: PathName; label: string; es: string; glyph: string }[] = [
-  { id: "Left", label: "WEST", es: "Izquierda", glyph: "◀" },
-  { id: "Center", label: "AHEAD", es: "Centro", glyph: "▲" },
-  { id: "Right", label: "EAST", es: "Derecha", glyph: "▶" },
-];
+type Phase = "lobby" | "playing" | "ended" | "submitting" | "result";
 
 function corta(a: string) {
   return a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a;
@@ -36,33 +29,23 @@ function corta(a: string) {
 
 export default function Home() {
   const [address, setAddress] = useState<string | null>(null);
-  const [run, setRun] = useState<Run | null>(null);
-  const [score, setScore] = useState<ScoreBoard>({
-    best_streak: 0,
-    clears: 0,
-    best_gems: 0,
-    banks: 0,
-    last_clear_ledger: 0,
-  });
+  const [phase, setPhase] = useState<Phase>("lobby");
+  const [seed, setSeed] = useState<bigint | null>(null);
+  const [live, setLive] = useState<SimState | null>(null);
+  const [moves, setMoves] = useState<number[]>([]);
+  const [score, setScore] = useState<ScoreBoard>({ best_score: 0, clears: 0, best_gems: 0, last_clear_ledger: 0 });
   const [globalBest, setGlobalBest] = useState(0);
-  const [need, setNeed] = useState(5);
   const [busy, setBusy] = useState(false);
   const [fase, setFase] = useState("");
   const [error, setError] = useState("");
   const [lastHash, setLastHash] = useState("");
-  const [flash, setFlash] = useState("");
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [localEnd, setLocalEnd] = useState<SimState | null>(null);
 
   const refresh = useCallback(async (quien: string) => {
-    const [r, s, g, n] = await Promise.all([
-      leerRun(quien),
-      leerScore(quien),
-      leerGlobalBest(quien),
-      leerStepsToClear(quien),
-    ]);
-    setRun(r);
+    const [s, g] = await Promise.all([leerScore(quien), leerGlobalBest(quien)]);
     setScore(s);
     setGlobalBest(g);
-    setNeed(n);
   }, []);
 
   useEffect(() => {
@@ -73,33 +56,41 @@ export default function Home() {
   async function onConnect() {
     setError("");
     try {
+      unlockAudio();
       const a = await connectWallet();
       setAddress(a);
       setBusy(true);
       await refresh(a);
+      const run = await leerRun(a);
+      if (run?.status === "Active") {
+        setSeed(BigInt(run.seed));
+        setPhase("playing");
+        setLive(null);
+        setMoves([]);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo conectar la wallet.");
+      setError(e instanceof Error ? e.message : "No se pudo conectar.");
     } finally {
       setBusy(false);
       setFase("");
     }
   }
 
-  async function onDisconnect() {
-    await disconnectWallet();
-    setAddress(null);
-    setRun(null);
-  }
-
   async function onStart() {
     if (!address) return;
     setError("");
     setBusy(true);
-    setFlash("");
+    setResult(null);
+    setLocalEnd(null);
     try {
-      const { hash, run: r } = await startRunOnChain(address);
+      unlockAudio();
+      sfx.start();
+      const { hash, run } = await startRunOnChain(address);
       setLastHash(hash);
-      setRun(r);
+      setSeed(BigInt(run.seed));
+      setMoves([]);
+      setLive(null);
+      setPhase("playing");
       await refresh(address);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo iniciar.");
@@ -109,243 +100,248 @@ export default function Home() {
     }
   }
 
-  async function onPath(path: PathName) {
+  async function onCheckpoint() {
     if (!address) return;
     setError("");
     setBusy(true);
-    setFlash("");
     try {
-      const { hash, run: r } = await choosePathOnChain(address, path);
+      const { hash } = await checkpointOnChain(address);
       setLastHash(hash);
-      setRun(r);
-      if (r.status === "Cleared") setFlash("clear");
-      else if (r.status === "Lost") setFlash("lost");
-      else if (r.hearts < (run?.hearts ?? 3) && r.streak === (run?.streak ?? 0)) setFlash("hurt");
-      else setFlash("ok");
-      await refresh(address);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo elegir el camino.");
-      if (address) await refresh(address);
+      setError(e instanceof Error ? e.message : "Checkpoint falló.");
     } finally {
       setBusy(false);
       setFase("");
     }
   }
 
-  async function onBank() {
-    if (!address) return;
+  function onGameEnd(m: number[], st: SimState) {
+    setMoves(m);
+    setLive(st);
+    setLocalEnd(st);
+    setPhase("ended");
+  }
+
+  async function onSubmit() {
+    if (!address || moves.length === 0) return;
     setError("");
     setBusy(true);
+    setPhase("submitting");
     try {
-      const { hash, run: r } = await bankRunOnChain(address);
+      const { hash, result: r } = await submitRunOnChain(address, moves);
       setLastHash(hash);
-      setRun(r);
-      setFlash("bank");
+      setResult(r);
+      setPhase("result");
       await refresh(address);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar el progreso.");
+      setError(e instanceof Error ? e.message : "No se pudo enviar la carrera.");
+      setPhase("ended");
     } finally {
       setBusy(false);
       setFase("");
     }
   }
 
-  const walking = run?.status === "Walking";
-  const finished = run != null && run.status !== "Walking";
-  const chamberName = CHAMBERS[run?.chamber ?? 0] ?? CHAMBERS[0];
+  const hearts = live?.hearts ?? 3;
+  const gems = live?.gems ?? 0;
+  const steps = live?.steps ?? 0;
+  const previewScore = live ? scoreOf(live.gems, live.steps, live.hearts) : 0;
 
   return (
-    <main className="woods-bg relative min-h-screen overflow-hidden">
-      <div className="fog-layer" />
-      <div className="fog-layer fog-layer-2" />
-      <div className="scanlines" />
-
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-7 sm:px-6">
-        <header className="mb-5 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="mb-2 text-[0.65rem] tracking-widest text-[var(--muted)]">
-              PURA VIDA ARCADE · BOSQUE DEL VELO · TESTNET
-            </p>
-            <h1 className="pixel-title text-base text-[var(--lantern-glow)] sm:text-lg">LOST WOODS PATH</h1>
-            <p className="mt-2 max-w-md text-sm text-[var(--fog)]">
-              Cámaras sagradas, farol espiritual y augurios del bosque. Cinco aciertos abren la Puerta del Guardián;
-              la niebla (TTL) borra tu rastro si te demoras.
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            {address ? (
-              <>
-                <span className="rounded border border-[#2a4535] bg-black/40 px-2 py-1 text-xs text-[var(--leaf-bright)]">
-                  {corta(address)}
-                </span>
-                <button type="button" className="text-xs text-[var(--muted)] underline" onClick={onDisconnect}>
-                  Desconectar
-                </button>
-              </>
-            ) : (
-              <button type="button" className="lantern-btn" onClick={onConnect} disabled={busy}>
-                Conectar wallet
+    <main className="mx-auto max-w-[1100px] px-4 py-5">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <button type="button" className="pixel-title text-sm sm:text-base" onClick={() => setPhase("lobby")}>
+          LOST WOODS DASH
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {address ? (
+            <>
+              <span className="hud-chip text-sm text-[var(--green)]">{corta(address)}</span>
+              <button type="button" className="btn btn-ghost" onClick={() => disconnectWallet().then(() => { setAddress(null); setPhase("lobby"); setSeed(null); })}>
+                Salir
               </button>
-            )}
-          </div>
-        </header>
-
-        <ForestScene
-          chamber={run?.chamber ?? 0}
-          walking={!!walking}
-          lantern={run?.lantern ?? 0}
-          status={run?.status ?? ""}
-        />
-
-        <section className="hud-panel mb-5 p-4 sm:p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[0.65rem] uppercase tracking-wider text-[var(--muted)]">Cámara</div>
-              <div className="pixel-title text-[0.7rem] text-[var(--rune)]">{chamberName}</div>
-            </div>
-            <div className="flex gap-3 text-sm">
-              <span className="heart" title="Corazones">
-                {"♥".repeat(run?.hearts ?? 0)}
-                <span className="opacity-30">{"♥".repeat(Math.max(0, 3 - (run?.hearts ?? 0)))}</span>
-              </span>
-              <span className="gem" title="Fragmentos de lumen">
-                ◆ {run?.gems ?? 0}
-              </span>
-            </div>
-          </div>
-
-          <div className="mb-4">
-            <div className="mb-1 flex justify-between text-[0.65rem] text-[var(--muted)]">
-              <span>Farol espiritual</span>
-              <span>
-                {run?.lantern ?? 0}/8
-              </span>
-            </div>
-            <div className="meter">
-              <span style={{ width: `${((run?.lantern ?? 0) / 8) * 100}%` }} />
-            </div>
-          </div>
-
-          <div className="mb-4 flex flex-wrap gap-4 text-sm">
-            <Stat label="Racha" value={run ? String(run.streak) : "—"} />
-            <Stat label="Meta" value={`${need}`} />
-            <Stat label="Mejor" value={String(score.best_streak)} />
-            <Stat label="Clears" value={String(score.clears)} />
-            <Stat label="Banks" value={String(score.banks)} />
-            <Stat label="Global" value={String(globalBest)} />
-          </div>
-
-          {walking && (
-            <p className="omen-box mb-4 text-sm">{OMEN_TEXT[run?.omen ?? 0]}</p>
+            </>
+          ) : (
+            <button type="button" className="btn btn-gold" onClick={onConnect} disabled={busy}>
+              Conectar wallet
+            </button>
           )}
+        </div>
+      </header>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={flash || run?.status || "idle"}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="mb-4 min-h-[3.2rem]"
-            >
-              {!address && <p className="text-[var(--fog)]">Conecta una wallet en Testnet para cruzar el velo.</p>}
-              {address && !run && (
-                <p className="text-[var(--fog)]">
-                  Enciende el farol. Los augurios ayudan… a veces. Puedes <em>guardar</em> la racha o empujar hasta el
-                  guardián.
-                </p>
-              )}
-              {walking && (
-                <p className="pixel-title text-[0.7rem] text-[var(--leaf-bright)]">Elige un sendero bajo la niebla…</p>
-              )}
-              {run?.status === "Lost" && (
-                <p className="pixel-title text-[0.7rem] text-[var(--danger)]">Te perdiste. El farol se enfría.</p>
-              )}
-              {run?.status === "Cleared" && (
-                <p className="pixel-title text-[0.7rem] text-[var(--lantern-glow)]">¡Pasaste la Puerta del Guardián!</p>
-              )}
-              {run?.status === "Banked" && (
-                <p className="pixel-title text-[0.7rem] text-[var(--gem)]">Progreso guardado en el santuario.</p>
-              )}
-              {fase && <p className="mt-2 text-xs text-[var(--lantern)]">{fase}</p>}
-              {error && <p className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
-            </motion.div>
-          </AnimatePresence>
-
-          <div className="mb-4 grid grid-cols-3 gap-3">
-            {PATHS.map((p, i) => (
-              <motion.button
-                key={p.id}
-                type="button"
-                className="path-btn"
-                disabled={!walking || busy}
-                onClick={() => onPath(p.id)}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.08 * i }}
-              >
-                <span className="mb-1 block text-base opacity-70">{p.glyph}</span>
-                <span className="mb-1 block text-[0.5rem] text-[var(--muted)]">{p.label}</span>
-                {p.es}
-              </motion.button>
-            ))}
+      {phase === "lobby" && (
+        <section className="card hero mb-5 text-center">
+          <div className="bob mx-auto mb-3 text-5xl" aria-hidden>
+            🌲
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {address && (!run || finished) && (
-              <button type="button" className="lantern-btn" onClick={onStart} disabled={busy}>
-                {finished ? "Nueva caminata" : "Entrar al bosque"}
+          <h1 className="pixel-title mb-3 text-xl sm:text-3xl">LOST WOODS DASH</h1>
+          <p className="mx-auto mb-4 max-w-xl text-lg text-[var(--dim)]">
+            Corré en tiempo real por el bosque: juntá {GEMS_TO_CLEAR} shards, esquivá trampas y llegá a la fuente antes de
+            que se apague el farol. La wallet solo firma al empezar y al enviar el replay on-chain.
+          </p>
+          <div className="mb-4 flex flex-wrap justify-center gap-3">
+            <div className="hud-chip">
+              <small>TU MEJOR</small>
+              <strong>{score.best_score}</strong>
+            </div>
+            <div className="hud-chip">
+              <small>CLEARS</small>
+              <strong>{score.clears}</strong>
+            </div>
+            <div className="hud-chip">
+              <small>GLOBAL</small>
+              <strong>{globalBest}</strong>
+            </div>
+          </div>
+          <div className="flex flex-col items-center gap-2">
+            {address ? (
+              <button type="button" className="btn btn-primary" onClick={onStart} disabled={busy}>
+                {busy ? <span className="inline-flex items-center gap-2"><span className="spinner" /> Entrando…</span> : "Entrar al Lost Woods"}
               </button>
-            )}
-            {walking && (
-              <button type="button" className="lantern-btn ghost" onClick={onBank} disabled={busy}>
-                Guardar racha
+            ) : (
+              <button type="button" className="btn btn-gold" onClick={onConnect} disabled={busy}>
+                Conectar para jugar
               </button>
             )}
             {address && (
-              <a className="text-xs text-[var(--muted)] underline" href={urlFriendbot(address)} target="_blank" rel="noreferrer">
-                Friendbot
-              </a>
-            )}
-            {lastHash && (
-              <a className="text-xs text-[var(--leaf)] underline" href={urlTx(lastHash)} target="_blank" rel="noreferrer">
-                Ver tx
+              <a className="text-base text-[var(--dim)] underline" href={urlFriendbot(address)} target="_blank" rel="noreferrer">
+                Friendbot (Testnet)
               </a>
             )}
           </div>
+          {error && <p className="mt-3 border-2 border-[var(--red)] bg-[#4a120c99] px-3 py-2 text-[var(--red)]">{error}</p>}
+          {fase && <p className="mt-2 text-[var(--gold)]">{fase}</p>}
         </section>
+      )}
 
-        <section className="hud-panel mb-5 space-y-3 p-4 text-sm text-[var(--fog)] sm:p-5">
-          <h2 className="pixel-title text-[0.65rem] text-[var(--lantern)]">REGLAS DEL VELO</h2>
-          <p>
-            Tres corazones. Cada intento quema farol; un acierto lo restaura. Los augurios (~2 de 3 correctos) susurran
-            un rumbo — no confíes ciego. Cámaras: Arboleda → Hondonada → Santuario → Guardián. Puedes guardar la racha o
-            arriesgarte a limpiar.
+      {(phase === "playing" || phase === "ended" || phase === "submitting") && seed != null && (
+        <section className="mb-5">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="hud-chip heart">
+              <small>HEARTS</small>
+              <strong>{"♥".repeat(hearts)}{"♡".repeat(Math.max(0, 3 - hearts))}</strong>
+            </div>
+            <div className="hud-chip">
+              <small>SHARDS</small>
+              <strong className="text-[var(--gold)]">
+                {gems}/{GEMS_TO_CLEAR}
+              </strong>
+            </div>
+            <div className="hud-chip">
+              <small>FAROL</small>
+              <strong>
+                {Math.max(0, MAX_STEPS - steps)}/{MAX_STEPS}
+              </strong>
+            </div>
+            <div className="hud-chip">
+              <small>SCORE</small>
+              <strong>{previewScore}</strong>
+            </div>
+            {phase === "playing" && (
+              <button type="button" className="btn btn-ghost ml-auto" onClick={onCheckpoint} disabled={busy}>
+                Checkpoint TTL
+              </button>
+            )}
+          </div>
+
+          <GameCanvas
+            seed={seed}
+            playing={phase === "playing"}
+            onMoves={(m, st) => {
+              setMoves(m);
+              setLive(st);
+            }}
+            onEnd={onGameEnd}
+          />
+
+          <p className="mt-2 text-center text-base text-[var(--dim)]">
+            Moverse: WASD / flechas · Tocar el canvas hacia donde querés ir · Sin firma por paso
           </p>
-          <p>
-            <strong className="text-[var(--fog-bright)]">TTL:</strong> la caminata vive en storage temporal corto; cada
-            acierto renueva la niebla. Scores y clears usan storage persistente con TTL largo y <code>extend_ttl</code>.
-          </p>
+
+          {phase === "ended" && localEnd && (
+            <div className="card mt-4 text-center">
+              <h2 className="pixel-title mb-2 text-sm">
+                {localEnd.won ? "¡Saliste del bosque!" : "Te perdiste en la niebla"}
+              </h2>
+              <p className="mb-3 text-[var(--dim)]">
+                Shards {localEnd.gems} · Pasos {localEnd.steps} · Score local {scoreOf(localEnd.gems, localEnd.steps, localEnd.hearts)}
+              </p>
+              <button type="button" className="btn btn-gold" onClick={onSubmit} disabled={busy || moves.length === 0}>
+                Enviar replay on-chain
+              </button>
+            </div>
+          )}
+
+          {phase === "submitting" && (
+            <p className="mt-3 flex items-center justify-center gap-2 text-[var(--gold)]">
+              <span className="spinner" /> {fase || "Validando en el contrato…"}
+            </p>
+          )}
+          {error && <p className="mt-3 border-2 border-[var(--red)] bg-[#4a120c99] px-3 py-2 text-[var(--red)]">{error}</p>}
         </section>
+      )}
 
-        <footer className="mt-auto space-y-2 pb-4 text-xs text-[var(--muted)]">
-          <p>
-            Contrato:{" "}
-            <a className="break-all text-[var(--leaf)] underline" href={urlContrato} target="_blank" rel="noreferrer">
-              {CONTRACT_ID}
-            </a>
-          </p>
-          <p>Stellar Testnet · Pura Vida Arcade · lore y arte originales</p>
-        </footer>
-      </div>
+      {phase === "result" && result && (
+        <section className="card mb-5 text-center">
+          <h2 className="pixel-title mb-3 text-base">{result.won ? "CLEAR" : "LOST"}</h2>
+          <div className="mb-4 flex flex-wrap justify-center gap-3">
+            <div className="hud-chip">
+              <small>SCORE ON-CHAIN</small>
+              <strong>{result.score}</strong>
+            </div>
+            <div className="hud-chip">
+              <small>SHARDS</small>
+              <strong>{result.gems}</strong>
+            </div>
+            <div className="hud-chip">
+              <small>HEARTS</small>
+              <strong>{result.hearts}</strong>
+            </div>
+            <div className="hud-chip">
+              <small>STEPS</small>
+              <strong>{result.steps}</strong>
+            </div>
+          </div>
+          {lastHash && (
+            <p className="mb-3">
+              <a href={urlTx(lastHash)} target="_blank" rel="noreferrer">
+                Ver transacción
+              </a>
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setPhase("lobby");
+              setSeed(null);
+              setResult(null);
+            }}
+          >
+            Volver al lobby
+          </button>
+        </section>
+      )}
+
+      <section className="card mb-5 space-y-2 text-base text-[var(--dim)]">
+        <h2 className="pixel-title text-xs text-[var(--gold)]">CÓMO FUNCIONA</h2>
+        <p>
+          1) <strong className="text-[var(--text)]">start_run</strong> fija un seed del ledger (TTL corto = niebla). 2) Jugás
+          en el canvas; los pasos se guardan localmente. 3){" "}
+          <strong className="text-[var(--text)]">submit_run</strong> reenvía la secuencia; el contrato la rejuega y decide
+          win/lose + score. Checkpoint renueva el TTL. Scores/clears viven en storage persistente con TTL largo.
+        </p>
+      </section>
+
+      <footer className="mb-6 text-center text-sm text-[var(--dim)]">
+        <p>
+          Contrato{" "}
+          <a className="break-all" href={urlContrato} target="_blank" rel="noreferrer">
+            {CONTRACT_ID}
+          </a>
+        </p>
+        <p>Stellar Testnet · Pura Vida Arcade · pixel art y chiptune propios</p>
+      </footer>
     </main>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-[4rem]">
-      <div className="text-[0.65rem] uppercase tracking-wider text-[var(--muted)]">{label}</div>
-      <div className="font-[family-name:var(--font-pixel)] text-xs text-[var(--fog-bright)]">{value}</div>
-    </div>
   );
 }

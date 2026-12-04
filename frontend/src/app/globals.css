@@ -1,27 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --moss-deep: #050d09;
-  --moss: #0a1a12;
-  --canopy: #143323;
-  --fog: #9bb5a8;
-  --fog-bright: #d0e4d8;
-  --leaf: #3d8f5a;
-  --leaf-bright: #6fe08a;
-  --lantern: #e6a23c;
-  --lantern-glow: #ffd27a;
-  --heart: #d45b5b;
-  --gem: #5ec8c0;
-  --bark: #2a1c12;
-  --danger: #c45c4a;
-  --text: #e8f0ea;
-  --muted: #8aa394;
-  --rune: #c9b27a;
-}
-
-@theme inline {
-  --font-pixel: var(--font-pixel);
-  --font-body: var(--font-body);
+  --bg: #0b1a0e;
+  --bg-2: #12281a;
+  --card: #102416cc;
+  --border: #2f5a36;
+  --text: #f2f7e9;
+  --dim: #a9c4a0;
+  --green: #4fbf4a;
+  --gold: #f4c83a;
+  --red: #d8382c;
+  --pixel: var(--font-pixel);
+  --body: var(--font-body);
 }
 
 * {
@@ -36,229 +26,144 @@ body {
   margin: 0;
   min-height: 100vh;
   color: var(--text);
-  font-family: var(--font-body), ui-monospace, monospace;
-  background: var(--moss-deep);
+  font-family: var(--body), ui-monospace, monospace;
+  font-size: 20px;
+  background:
+    radial-gradient(900px 500px at 15% -10%, #2a6a2c55, transparent 60%),
+    radial-gradient(700px 400px at 100% 100%, #8a5a1a33, transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 3px, #00000018 3px 4px),
+    var(--bg);
 }
 
-::selection {
-  background: color-mix(in srgb, var(--lantern) 55%, transparent);
-  color: #1a1208;
+a {
+  color: var(--gold);
 }
 
 .pixel-title {
-  font-family: var(--font-pixel), monospace;
-  letter-spacing: 0.04em;
-  line-height: 1.4;
-  text-shadow: 3px 3px 0 #00000088;
+  font-family: var(--pixel), monospace;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--gold);
+  text-shadow:
+    4px 4px #6b3d10,
+    -2px -2px #14110f;
 }
 
-.woods-bg {
-  background:
-    radial-gradient(ellipse 100% 60% at 50% 120%, #1c3f2c 0%, transparent 55%),
-    radial-gradient(ellipse 50% 40% at 10% 70%, #0e281c 0%, transparent 50%),
-    radial-gradient(ellipse 45% 35% at 90% 65%, #122e20 0%, transparent 45%),
-    linear-gradient(180deg, #030805 0%, #08140e 40%, #0c1e15 75%, #050d09 100%);
-}
-
-.fog-layer {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 55% 32% at 28% 42%, rgba(180, 210, 195, 0.14), transparent 70%),
-    radial-gradient(ellipse 48% 30% at 72% 58%, rgba(160, 190, 175, 0.12), transparent 65%),
-    linear-gradient(180deg, rgba(150, 180, 165, 0.1), transparent 42%, rgba(120, 150, 135, 0.16));
-  animation: fog-drift 16s ease-in-out infinite alternate;
-}
-
-.fog-layer-2 {
-  background:
-    radial-gradient(ellipse 42% 26% at 58% 28%, rgba(200, 220, 210, 0.1), transparent 60%),
-    radial-gradient(ellipse 58% 22% at 12% 72%, rgba(140, 170, 155, 0.12), transparent 70%);
-  animation: fog-drift 20s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes fog-drift {
-  from {
-    transform: translateX(-2.5%) translateY(0);
-    opacity: 0.82;
-  }
-  to {
-    transform: translateX(3.5%) translateY(-2%);
-    opacity: 1;
-  }
-}
-
-@keyframes walk-bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes firefly {
-  0%,
-  100% {
-    opacity: 0.2;
-    transform: translate(0, 0);
-  }
-  50% {
-    opacity: 0.9;
-    transform: translate(8px, -12px);
-  }
-}
-
-@keyframes lantern-pulse {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 4px rgba(255, 210, 122, 0.35));
-  }
-  50% {
-    filter: drop-shadow(0 0 14px rgba(255, 210, 122, 0.85));
-  }
-}
-
-.walker {
-  animation: walk-bob 1.8s ease-in-out infinite;
-}
-
-.firefly {
-  animation: firefly 3.2s ease-in-out infinite;
-}
-
-.lantern-glow {
-  animation: lantern-pulse 2.4s ease-in-out infinite;
-}
-
-.path-btn {
-  font-family: var(--font-pixel), monospace;
-  font-size: 0.62rem;
-  padding: 1rem 0.6rem;
-  border: 3px solid #2d4a38;
-  background: linear-gradient(180deg, #1a3324 0%, #102018 100%);
-  color: var(--fog-bright);
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    transform 0.15s,
-    box-shadow 0.15s,
-    color 0.15s;
-  box-shadow: 4px 4px 0 #00000066;
-  position: relative;
-  overflow: hidden;
-}
-
-.path-btn::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 60%, rgba(61, 143, 90, 0.15));
-  pointer-events: none;
-}
-
-.path-btn:hover:not(:disabled) {
-  border-color: var(--lantern);
-  color: var(--lantern-glow);
-  transform: translateY(-2px);
-  box-shadow:
-    4px 6px 0 #00000088,
-    0 0 18px rgba(230, 162, 60, 0.25);
-}
-
-.path-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.lantern-btn {
-  font-family: var(--font-pixel), monospace;
-  font-size: 0.58rem;
-  padding: 0.8rem 1.1rem;
-  border: 3px solid var(--lantern);
-  background: linear-gradient(180deg, #3a2a12 0%, #241808 100%);
-  color: var(--lantern-glow);
-  cursor: pointer;
-  box-shadow:
-    4px 4px 0 #00000066,
-    0 0 20px rgba(230, 162, 60, 0.2);
-  transition:
-    transform 0.15s,
-    box-shadow 0.15s;
-}
-
-.lantern-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow:
-    4px 6px 0 #00000088,
-    0 0 28px rgba(230, 162, 60, 0.35);
-}
-
-.lantern-btn.ghost {
-  border-color: #3a5648;
-  background: linear-gradient(180deg, #15261c 0%, #0c1812 100%);
-  color: var(--fog);
-  box-shadow: 3px 3px 0 #00000055;
-}
-
-.lantern-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.hud-panel {
-  border: 3px solid #2a4535;
-  background: rgba(6, 16, 11, 0.88);
-  box-shadow:
-    inset 0 0 40px rgba(0, 0, 0, 0.4),
-    0 8px 32px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(5px);
-}
-
-.meter {
-  height: 10px;
-  border: 2px solid #2a4535;
-  background: #06140c;
+.pixel {
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
-.meter > span {
+.card {
+  background: var(--card);
+  border: 3px solid var(--border);
+  padding: 1.1rem;
+  box-shadow: 4px 4px #0008;
+}
+
+.btn {
+  font-family: var(--pixel), monospace;
+  color: var(--text);
+  background: var(--bg-2);
+  cursor: pointer;
+  border: 3px solid #14110f;
+  padding: 0.7rem 1rem;
+  font-size: 0.65rem;
+  line-height: 1.5;
+  transition: transform 50ms;
+  box-shadow:
+    inset -3px -3px #0005,
+    inset 3px 3px #fff2,
+    3px 3px #000a;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset -3px -3px #0005,
+    1px 1px #000a;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.btn-primary {
+  background: #2f8a36;
+}
+
+.btn-gold {
+  color: #1c1003;
+  background: #c98f1a;
+}
+
+.btn-ghost {
+  border-color: var(--border);
+  background: transparent;
+}
+
+.hud-chip {
+  border: 2px solid var(--border);
+  background: #0005;
+  padding: 0.35rem 0.7rem;
+  min-width: 4.5rem;
+}
+
+.hud-chip small {
+  font-family: var(--pixel), monospace;
+  color: var(--dim);
+  font-size: 0.42rem;
   display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #8a5a14, var(--lantern-glow));
-  box-shadow: 0 0 8px rgba(230, 162, 60, 0.45);
-  transition: width 0.35s ease;
+}
+
+.hud-chip strong {
+  font-size: 1.25rem;
+  line-height: 1.2;
 }
 
 .heart {
-  color: var(--heart);
-  text-shadow: 0 0 6px rgba(212, 91, 91, 0.5);
+  color: var(--red);
+  letter-spacing: 1px;
 }
 
-.gem {
-  color: var(--gem);
-  text-shadow: 0 0 6px rgba(94, 200, 192, 0.45);
+.flash-ok {
+  animation: 0.45s ease flash-ok;
 }
 
-.scanlines {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.035) 2px,
-    rgba(0, 0, 0, 0.035) 4px
-  );
-  opacity: 0.55;
+@keyframes flash-ok {
+  0% {
+    filter: brightness(1.6);
+  }
+  100% {
+    filter: none;
+  }
 }
 
-.omen-box {
-  border-left: 3px solid var(--rune);
-  padding-left: 0.85rem;
-  color: var(--rune);
-  font-style: italic;
+.spinner {
+  width: 14px;
+  height: 14px;
+  background: var(--gold);
+  animation: 0.6s steps(4, end) infinite spin;
+  display: inline-block;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bob {
+  animation: 1.2s steps(2, end) infinite bob;
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-4px);
+  }
 }

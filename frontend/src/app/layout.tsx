@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Press_Start_2P, Share_Tech_Mono } from "next/font/google";
+import { Press_Start_2P, VT323 } from "next/font/google";
 import "./globals.css";
 
 const pixel = Press_Start_2P({
@@ -8,16 +8,16 @@ const pixel = Press_Start_2P({
   variable: "--font-pixel",
 });
 
-const body = Share_Tech_Mono({
+const body = VT323({
   weight: "400",
   subsets: ["latin"],
   variable: "--font-body",
 });
 
 export const metadata: Metadata = {
-  title: "Bosque del Velo — Lost Woods Path",
+  title: "Lost Woods Dash · Pura Vida Arcade",
   description:
-    "Pura Vida Arcade: camina cámaras del bosque, lee augurios, cuida el farol. Contrato Soroban en Stellar Testnet.",
+    "Corré por el Lost Woods en 8-bit: juntá shards, esquivá trampas, enviá la carrera on-chain. Stellar Testnet.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

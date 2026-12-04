@@ -2,7 +2,7 @@
 
 Mini-juego on-chain para **Pura Vida Arcade**: entras al bosque, eliges un sendero en cada paso y sales solo si aciertas una racha seguida. Un camino incorrecto termina la corrida. La niebla (TTL corto en storage temporal) borra el rastro si te demoras.
 
-- **App:** *(Vercel — se actualiza al desplegar)*
+- **App:** https://lost-woods-path.vercel.app
 - **Red:** Stellar **Testnet** únicamente
 - **Contrato:** `CCJQQI45HLQJNEYWOXRTAFDRWBRVKKNACLBLOGDZ73A62XAXNQVDPLEB`
 - **Explorador:** https://stellar.expert/explorer/testnet/contract/CCJQQI45HLQJNEYWOXRTAFDRWBRVKKNACLBLOGDZ73A62XAXNQVDPLEB

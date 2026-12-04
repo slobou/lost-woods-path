@@ -12,7 +12,7 @@ import {
 import { MENSAJE_RED, signTx } from "./wallet";
 
 export const CONTRACT_ID =
-  process.env.NEXT_PUBLIC_CONTRACT_ID || "CAHE42BOCCSVBGQ4ZAXJBENADNX2RUPO7Q2O2ESN6OEW62GXMEWIGUSS";
+  process.env.NEXT_PUBLIC_CONTRACT_ID || "CBSWGUKOYRU5V3VGLH5XPKQ67IBFXC643ZLOLKC7OD4T6ZKWVO3LUU5X";
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const urlFriendbot = (a: string) => `https://friendbot.stellar.org/?addr=${a}`;
 export const urlTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
@@ -31,8 +31,10 @@ export type RunResult = {
   won: boolean;
   score: number;
   gems: number;
-  steps: number;
   hearts: number;
+  actions: number;
+  boss_down: boolean;
+  rescued: boolean;
   status: RunStatus;
 };
 
@@ -53,12 +55,12 @@ const server = new rpc.Server(RPC_URL);
 const contrato = () => new Contract(CONTRACT_ID);
 
 const ERRORES: Record<number, string> = {
-  1: "Ya tienes una corrida activa.",
-  2: "No hay corrida — la niebla se llevó el rastro (TTL) o aún no empezaste.",
-  3: "Esta corrida ya terminó.",
-  4: "Movimiento inválido en la secuencia.",
-  5: "Demasiados pasos (máximo 90).",
-  6: "La secuencia de movimientos está vacía.",
+  1: "Ya tienes una aventura activa.",
+  2: "No hay corrida — la niebla (TTL) se llevó el rastro o aún no empezaste.",
+  3: "Esta aventura ya terminó.",
+  4: "Acción inválida en el log.",
+  5: "Demasiadas acciones (máx. 180).",
+  6: "El log de acciones está vacío.",
 };
 
 function textoDe(err: unknown): string {
@@ -79,9 +81,7 @@ function textoDe(err: unknown): string {
 
 function traducir(err: unknown): Error {
   const texto = textoDe(err);
-  if (/InvalidAction|WasmVm/i.test(texto)) {
-    return new Error("La red rechazó la acción. Recarga e intenta de nuevo.");
-  }
+  if (/InvalidAction|WasmVm/i.test(texto)) return new Error("La red rechazó la acción. Recarga e intenta de nuevo.");
   if (/main ?net|test ?net|network passphrase|wrong network/i.test(texto)) return new Error(MENSAJE_RED);
   const m = texto.match(/Error\(Contract, #(\d+)\)/);
   if (m && ERRORES[Number(m[1])]) return new Error(ERRORES[Number(m[1])]);
@@ -115,8 +115,10 @@ function mapResult(raw: Record<string, unknown>): RunResult {
     won: Boolean(raw.won),
     score: Number(raw.score),
     gems: Number(raw.gems),
-    steps: Number(raw.steps),
     hearts: Number(raw.hearts),
+    actions: Number(raw.actions),
+    boss_down: Boolean(raw.boss_down),
+    rescued: Boolean(raw.rescued),
     status: statusOf(raw.status),
   };
 }
@@ -174,16 +176,15 @@ export async function checkpointOnChain(quien: string) {
   return { hash: r.hash, run: mapRun(r.valor as Record<string, unknown>) };
 }
 
-export async function submitRunOnChain(quien: string, moves: number[]) {
-  const vec = xdr.ScVal.scvVec(moves.map((m) => nativeToScVal(m, { type: "u32" })));
+export async function submitRunOnChain(quien: string, actions: number[]) {
+  const vec = xdr.ScVal.scvVec(actions.map((m) => nativeToScVal(m, { type: "u32" })));
   const r = await enviar("submit_run", [addr(quien), vec], quien);
   return { hash: r.hash, result: mapResult(r.valor as Record<string, unknown>) };
 }
 
 export async function leerRun(quien: string): Promise<Run | null> {
   try {
-    const raw = (await simular(contrato().call("get_run", addr(quien)), quien)) as Record<string, unknown>;
-    return mapRun(raw);
+    return mapRun((await simular(contrato().call("get_run", addr(quien)), quien)) as Record<string, unknown>);
   } catch {
     return null;
   }
@@ -193,7 +194,7 @@ export async function leerScore(quien: string): Promise<ScoreBoard> {
   try {
     const raw = (await simular(contrato().call("get_score", addr(quien)), quien)) as Record<string, unknown>;
     return {
-      best_score: Number(raw.best_score ?? raw.best_streak ?? 0),
+      best_score: Number(raw.best_score ?? 0),
       clears: Number(raw.clears),
       best_gems: Number(raw.best_gems ?? 0),
       last_clear_ledger: Number(raw.last_clear_ledger),

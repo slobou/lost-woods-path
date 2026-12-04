@@ -1,8 +1,6 @@
-/** Tiny WebAudio chiptune — no ripped samples. */
-
 let ctx: AudioContext | null = null;
 
-function ac(): AudioContext | null {
+function ac() {
   if (typeof window === "undefined") return null;
   if (!ctx) {
     const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -17,7 +15,7 @@ export function unlockAudio() {
   if (c?.state === "suspended") void c.resume();
 }
 
-function beep(freq: number, dur: number, type: OscillatorType = "square", gain = 0.04) {
+function beep(freq: number, dur: number, type: OscillatorType = "square", gain = 0.035) {
   const c = ac();
   if (!c) return;
   const t = c.currentTime;
@@ -34,19 +32,19 @@ function beep(freq: number, dur: number, type: OscillatorType = "square", gain =
 }
 
 export const sfx = {
-  step: () => beep(180, 0.04, "square", 0.025),
+  step: () => beep(160, 0.03, "square", 0.02),
+  swing: () => beep(320, 0.06, "sawtooth", 0.03),
   gem: () => {
-    beep(520, 0.07, "square", 0.05);
-    setTimeout(() => beep(780, 0.09, "square", 0.04), 50);
+    beep(660, 0.06);
+    setTimeout(() => beep(880, 0.08), 40);
   },
-  hit: () => beep(90, 0.18, "sawtooth", 0.06),
-  win: () => {
-    [392, 494, 587, 784].forEach((f, i) => setTimeout(() => beep(f, 0.12, "square", 0.05), i * 90));
+  key: () => {
+    beep(520, 0.08);
+    setTimeout(() => beep(780, 0.1), 60);
   },
-  lose: () => {
-    [220, 180, 140].forEach((f, i) => setTimeout(() => beep(f, 0.16, "triangle", 0.05), i * 100));
-  },
-  start: () => {
-    [262, 330, 392].forEach((f, i) => setTimeout(() => beep(f, 0.08, "square", 0.04), i * 70));
-  },
+  hit: () => beep(110, 0.14, "sawtooth", 0.05),
+  enemyHit: () => beep(240, 0.05, "triangle", 0.04),
+  win: () => [392, 494, 587, 784, 880].forEach((f, i) => setTimeout(() => beep(f, 0.1), i * 80)),
+  lose: () => [220, 196, 165, 130].forEach((f, i) => setTimeout(() => beep(f, 0.14, "triangle", 0.04), i * 90)),
+  start: () => [262, 330, 392, 523].forEach((f, i) => setTimeout(() => beep(f, 0.07), i * 60)),
 };

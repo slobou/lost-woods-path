@@ -1,63 +1,60 @@
-# Lost Woods Dash
+# Lost Woods Adventure
 
-Pura Vida Arcade — top-down **8-bit Lost Woods** run on Stellar Testnet.
+Pura Vida Arcade — top-down **Zelda-style 8-bit** adventure on Stellar Testnet.
 
-You move in real time (WASD / arrows / tap). The contract only sees two moments: when the run starts (seed + short TTL) and when you submit the move list for deterministic replay, score, and clear.
+Explore a bright forest isle, slash monsters, grab the golden key, defeat the shrine boss, and rescue Princess Zelda. You play in real time; the contract only sees `start_run` (seed + short TTL) and `submit_run` (deterministic replay of your action log).
 
 - **App:** https://lost-woods-path.vercel.app
-- **Red:** Stellar **Testnet**
-- **Contrato:** `CAHE42BOCCSVBGQ4ZAXJBENADNX2RUPO7Q2O2ESN6OEW62GXMEWIGUSS`
-- **Explorador:** https://stellar.expert/explorer/testnet/contract/CAHE42BOCCSVBGQ4ZAXJBENADNX2RUPO7Q2O2ESN6OEW62GXMEWIGUSS
+- **Network:** Stellar **Testnet**
+- **Contract:** `CBSWGUKOYRU5V3VGLH5XPKQ67IBFXC643ZLOLKC7OD4T6ZKWVO3LUU5X`
+- **Explorer:** https://stellar.expert/explorer/testnet/contract/CBSWGUKOYRU5V3VGLH5XPKQ67IBFXC643ZLOLKC7OD4T6ZKWVO3LUU5X
 
-> Oppia Bootcamp practice project. Zelda-flavored mood for learning; pixel art and chiptune are original (canvas + WebAudio), not ripped assets.
-
----
-
-## Redesign note
-
-Earlier builds were “three buttons + wallet each click” and felt dead next to peers like [Selva Brava](https://alejandroqueru.github.io/selva-brava/) (canvas, WASD, particles, HUD) and [Arenal Hi-Lo](https://alejandroqueru.github.io/arenal-hi-lo/) (strong feedback and on-chain stakes). This version keeps the Lost Woods fantasy but switches to **real-time play + seed/replay**, so the chain enforces rules without signing every step.
-
-## Cómo jugar (una línea)
-
-Conectá wallet, firmá `start_run`, corré el bosque juntando 3 shards y llegá a la fuente sin quedarte sin corazones ni farol; al terminar firmá `submit_run` para que el contrato rejuegue tu secuencia.
-
-### Controles
-- **WASD / flechas** o **tocá** el canvas hacia donde querés ir
-- HUD: hearts, shards, farol (pasos restantes), score
-- **Checkpoint TTL** renueva la niebla on-chain sin cerrar la corrida
+Inspired by the juice and open-map feel of [Selva Brava](https://alejandroqueru.github.io/selva-brava/). Pixel art and chiptune are original (canvas + WebAudio).
 
 ---
 
-## Contrato
+## How to play (one sentence)
 
-| Función | Firma | Rol |
-|---------|-------|-----|
-| `start_run` | jugador | Seed desde ledger/PRNG; run en storage **temporary** (TTL corto) |
-| `checkpoint` | jugador | `extend_ttl` de la corrida activa |
-| `submit_run(moves)` | jugador | Rejuega `Vec<u32>` (0=N,1=E,2=S,3=W); win/lose + score |
-| `get_run` / `get_score` / `global_best` | — | Lecturas |
-| `max_steps` / `gems_to_clear` | — | Constantes (90 / 3) |
+Connect a Testnet wallet, start a seeded adventure, explore with WASD/sword, unlock the dungeon, beat the boss, touch Zelda, then hit **Terminar y cobrar** so the contract replays your log and scores the clear.
 
-### Reglas del replay
-- Mapa 12×9 generado del `seed` (paredes, 5 shards, 6 trampas, salida)
-- Trampa: −1 corazón; a 0 → `Lost`
-- Salida con ≥3 shards y corazones > 0 → `Cleared`
-- Score: `gems*100 + (90-steps)*5 + hearts*40`
-- Máximo 90 pasos
+### Controls
+- **Move:** WASD / arrow keys · **Attack:** Space / J / Z
+- **Mobile:** on-screen D-pad + sword button
+- **Checkpoint TTL:** renews the fog without ending the run
+
+### Objectives
+1. Find the golden key in the overworld  
+2. Open the door into the shrine  
+3. Defeat the boss (3 HP)  
+4. Reach Princess Zelda  
+
+---
+
+## On-chain rules
+
+| Function | Who signs | Role |
+|----------|-----------|------|
+| `start_run` | player | Ledger/PRNG seed; active run in **temporary** storage (short TTL) |
+| `checkpoint` | player | `extend_ttl` on the active run |
+| `submit_run(actions)` | player | Replay `Vec<u32>`: `0–3` move, `4` attack |
+| `get_run` / `get_score` / `global_best` | — | Reads |
+| `max_actions` | — | Cap (180) |
+
+Win = boss HP 0 **and** stand on Zelda’s tile with hearts left.  
+Score = `rupees*50 + hearts*30 + (180-actions)*2 + 500(boss) + 1000(rescue)`.
 
 ### TTL
-| Dato | Storage | Threshold / extend | Idea |
-|------|---------|-------------------|------|
-| Corrida activa | temporary | 100 / 250 | Niebla: si no jugás, el rastro expira |
-| Checkpoint / submit | temporary renew | 100 / 250 | Empujás la niebla |
-| Scores / clears | persistent | 17_280 / 518_400 | El santuario recuerda |
+| Data | Storage | Threshold / extend | Story |
+|------|---------|-------------------|-------|
+| Active adventure | temporary | 120 / 300 | Fog — linger and the trail expires |
+| Checkpoint / submit | renew short TTL | 120 / 300 | Push the fog back |
+| Scores / clears | persistent | 17_280 / 518_400 | Hall of fame |
 
-### Entropía
-`seed = mix(ledger_sequence, timestamp, prng)` en `start_run`. El cliente y el contrato usan las mismas funciones `mix` / `is_wall` / gemas / trampas.
+Seed entropy: ledger sequence + timestamp + Soroban PRNG at `start_run`. Layout (trees, foes, loot, boss) is derived from that seed on both client and contract.
 
 ---
 
-## Pruebas
+## Tests
 
 ```bash
 export DEVELOPER_DIR=/Library/Developer/CommandLineTools
@@ -73,18 +70,7 @@ cd frontend && npm install && npm run dev
 ```
 
 ```bash
-NEXT_PUBLIC_CONTRACT_ID=CAHE42BOCCSVBGQ4ZAXJBENADNX2RUPO7Q2O2ESN6OEW62GXMEWIGUSS
+NEXT_PUBLIC_CONTRACT_ID=CBSWGUKOYRU5V3VGLH5XPKQ67IBFXC643ZLOLKC7OD4T6ZKWVO3LUU5X
 ```
 
-Canvas pixel art, screen shake, partículas, chiptune WebAudio. Sin firma por movimiento.
-
----
-
-## Deploy contrato
-
-```bash
-stellar contract build
-stellar contract deploy \
-  --wasm target/wasm32v1-none/release/lost_woods_path.wasm \
-  --source <IDENTITY> --network testnet
-```
+Bright Minish Cap / Wind Waker mood in pixel form: sky blues, saturated greens, warm gold, animated water/grass, sword sparks, screen shake, WebAudio SFX.

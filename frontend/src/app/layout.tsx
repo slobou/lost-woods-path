@@ -15,9 +15,9 @@ const body = Share_Tech_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bosque Perdido — Lost Woods Path",
+  title: "Bosque del Velo — Lost Woods Path",
   description:
-    "Pura Vida Arcade: elige un camino en el bosque perdido. Contrato Soroban en Stellar Testnet.",
+    "Pura Vida Arcade: camina cámaras del bosque, lee augurios, cuida el farol. Contrato Soroban en Stellar Testnet.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

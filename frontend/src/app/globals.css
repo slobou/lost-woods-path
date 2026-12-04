@@ -1,32 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --moss-deep: #07140e;
-  --moss: #0d2418;
-  --canopy: #163525;
+  --moss-deep: #050d09;
+  --moss: #0a1a12;
+  --canopy: #143323;
   --fog: #9bb5a8;
-  --fog-bright: #c5d9ce;
+  --fog-bright: #d0e4d8;
   --leaf: #3d8f5a;
-  --leaf-bright: #5ecf7a;
+  --leaf-bright: #6fe08a;
   --lantern: #e6a23c;
   --lantern-glow: #ffd27a;
+  --heart: #d45b5b;
+  --gem: #5ec8c0;
   --bark: #2a1c12;
   --danger: #c45c4a;
   --text: #e8f0ea;
   --muted: #8aa394;
+  --rune: #c9b27a;
 }
 
 @theme inline {
   --font-pixel: var(--font-pixel);
   --font-body: var(--font-body);
-  --color-moss-deep: var(--moss-deep);
-  --color-moss: var(--moss);
-  --color-canopy: var(--canopy);
-  --color-fog: var(--fog);
-  --color-leaf: var(--leaf);
-  --color-lantern: var(--lantern);
-  --color-text: var(--text);
-  --color-muted: var(--muted);
 }
 
 * {
@@ -53,16 +48,16 @@ body {
 .pixel-title {
   font-family: var(--font-pixel), monospace;
   letter-spacing: 0.04em;
-  line-height: 1.35;
+  line-height: 1.4;
   text-shadow: 3px 3px 0 #00000088;
 }
 
 .woods-bg {
   background:
-    radial-gradient(ellipse 90% 55% at 50% 110%, #1a3a28 0%, transparent 55%),
-    radial-gradient(ellipse 70% 40% at 20% 80%, #0f2a1c 0%, transparent 50%),
-    radial-gradient(ellipse 60% 35% at 80% 75%, #122e20 0%, transparent 45%),
-    linear-gradient(180deg, #050c09 0%, #0a1810 35%, #0d2216 70%, #07140e 100%);
+    radial-gradient(ellipse 100% 60% at 50% 120%, #1c3f2c 0%, transparent 55%),
+    radial-gradient(ellipse 50% 40% at 10% 70%, #0e281c 0%, transparent 50%),
+    radial-gradient(ellipse 45% 35% at 90% 65%, #122e20 0%, transparent 45%),
+    linear-gradient(180deg, #030805 0%, #08140e 40%, #0c1e15 75%, #050d09 100%);
 }
 
 .fog-layer {
@@ -70,107 +65,142 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 50% 30% at 30% 40%, rgba(180, 210, 195, 0.12), transparent 70%),
-    radial-gradient(ellipse 45% 28% at 70% 55%, rgba(160, 190, 175, 0.1), transparent 65%),
-    linear-gradient(180deg, rgba(150, 180, 165, 0.08), transparent 40%, rgba(120, 150, 135, 0.14));
-  animation: fog-drift 14s ease-in-out infinite alternate;
+    radial-gradient(ellipse 55% 32% at 28% 42%, rgba(180, 210, 195, 0.14), transparent 70%),
+    radial-gradient(ellipse 48% 30% at 72% 58%, rgba(160, 190, 175, 0.12), transparent 65%),
+    linear-gradient(180deg, rgba(150, 180, 165, 0.1), transparent 42%, rgba(120, 150, 135, 0.16));
+  animation: fog-drift 16s ease-in-out infinite alternate;
 }
 
 .fog-layer-2 {
   background:
-    radial-gradient(ellipse 40% 25% at 55% 30%, rgba(200, 220, 210, 0.09), transparent 60%),
-    radial-gradient(ellipse 55% 20% at 15% 70%, rgba(140, 170, 155, 0.11), transparent 70%);
-  animation: fog-drift 18s ease-in-out infinite alternate-reverse;
+    radial-gradient(ellipse 42% 26% at 58% 28%, rgba(200, 220, 210, 0.1), transparent 60%),
+    radial-gradient(ellipse 58% 22% at 12% 72%, rgba(140, 170, 155, 0.12), transparent 70%);
+  animation: fog-drift 20s ease-in-out infinite alternate-reverse;
 }
 
 @keyframes fog-drift {
   from {
-    transform: translateX(-2%) translateY(0);
-    opacity: 0.85;
+    transform: translateX(-2.5%) translateY(0);
+    opacity: 0.82;
   }
   to {
-    transform: translateX(3%) translateY(-1.5%);
+    transform: translateX(3.5%) translateY(-2%);
     opacity: 1;
   }
 }
 
-.tree-sil {
-  position: absolute;
-  bottom: 0;
-  width: 0;
-  height: 0;
-  border-left: 28px solid transparent;
-  border-right: 28px solid transparent;
-  border-bottom: 90px solid #06140c;
-  filter: drop-shadow(0 0 12px rgba(0, 0, 0, 0.5));
-  opacity: 0.85;
+@keyframes walk-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
-.tree-sil::before {
-  content: "";
-  position: absolute;
-  left: -36px;
-  top: 28px;
-  border-left: 36px solid transparent;
-  border-right: 36px solid transparent;
-  border-bottom: 70px solid #0a1c12;
+@keyframes firefly {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate(8px, -12px);
+  }
 }
 
-.tree-sil::after {
-  content: "";
-  position: absolute;
-  left: -10px;
-  top: 85px;
-  width: 20px;
-  height: 28px;
-  background: #1a120c;
+@keyframes lantern-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(255, 210, 122, 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(255, 210, 122, 0.85));
+  }
+}
+
+.walker {
+  animation: walk-bob 1.8s ease-in-out infinite;
+}
+
+.firefly {
+  animation: firefly 3.2s ease-in-out infinite;
+}
+
+.lantern-glow {
+  animation: lantern-pulse 2.4s ease-in-out infinite;
 }
 
 .path-btn {
   font-family: var(--font-pixel), monospace;
-  font-size: 0.7rem;
-  padding: 1.1rem 0.75rem;
+  font-size: 0.62rem;
+  padding: 1rem 0.6rem;
   border: 3px solid #2d4a38;
   background: linear-gradient(180deg, #1a3324 0%, #102018 100%);
   color: var(--fog-bright);
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s, color 0.15s;
-  image-rendering: pixelated;
+  transition:
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
   box-shadow: 4px 4px 0 #00000066;
+  position: relative;
+  overflow: hidden;
+}
+
+.path-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 60%, rgba(61, 143, 90, 0.15));
+  pointer-events: none;
 }
 
 .path-btn:hover:not(:disabled) {
   border-color: var(--lantern);
   color: var(--lantern-glow);
   transform: translateY(-2px);
-  box-shadow: 4px 6px 0 #00000088, 0 0 18px rgba(230, 162, 60, 0.25);
-}
-
-.path-btn:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow: 2px 2px 0 #00000066;
+  box-shadow:
+    4px 6px 0 #00000088,
+    0 0 18px rgba(230, 162, 60, 0.25);
 }
 
 .path-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .lantern-btn {
   font-family: var(--font-pixel), monospace;
-  font-size: 0.65rem;
-  padding: 0.85rem 1.25rem;
+  font-size: 0.58rem;
+  padding: 0.8rem 1.1rem;
   border: 3px solid var(--lantern);
   background: linear-gradient(180deg, #3a2a12 0%, #241808 100%);
   color: var(--lantern-glow);
   cursor: pointer;
-  box-shadow: 4px 4px 0 #00000066, 0 0 20px rgba(230, 162, 60, 0.2);
-  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow:
+    4px 4px 0 #00000066,
+    0 0 20px rgba(230, 162, 60, 0.2);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
 }
 
 .lantern-btn:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 4px 6px 0 #00000088, 0 0 28px rgba(230, 162, 60, 0.35);
+  box-shadow:
+    4px 6px 0 #00000088,
+    0 0 28px rgba(230, 162, 60, 0.35);
+}
+
+.lantern-btn.ghost {
+  border-color: #3a5648;
+  background: linear-gradient(180deg, #15261c 0%, #0c1812 100%);
+  color: var(--fog);
+  box-shadow: 3px 3px 0 #00000055;
 }
 
 .lantern-btn:disabled {
@@ -180,23 +210,36 @@ body {
 
 .hud-panel {
   border: 3px solid #2a4535;
-  background: rgba(8, 20, 14, 0.82);
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35), 0 8px 32px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(4px);
+  background: rgba(6, 16, 11, 0.88);
+  box-shadow:
+    inset 0 0 40px rgba(0, 0, 0, 0.4),
+    0 8px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(5px);
 }
 
-.blink-lantern {
-  animation: lantern-pulse 2.4s ease-in-out infinite;
+.meter {
+  height: 10px;
+  border: 2px solid #2a4535;
+  background: #06140c;
+  image-rendering: pixelated;
 }
 
-@keyframes lantern-pulse {
-  0%,
-  100% {
-    text-shadow: 0 0 6px rgba(255, 210, 122, 0.4);
-  }
-  50% {
-    text-shadow: 0 0 16px rgba(255, 210, 122, 0.85), 0 0 28px rgba(230, 162, 60, 0.4);
-  }
+.meter > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #8a5a14, var(--lantern-glow));
+  box-shadow: 0 0 8px rgba(230, 162, 60, 0.45);
+  transition: width 0.35s ease;
+}
+
+.heart {
+  color: var(--heart);
+  text-shadow: 0 0 6px rgba(212, 91, 91, 0.5);
+}
+
+.gem {
+  color: var(--gem);
+  text-shadow: 0 0 6px rgba(94, 200, 192, 0.45);
 }
 
 .scanlines {
@@ -207,8 +250,15 @@ body {
     0deg,
     transparent,
     transparent 2px,
-    rgba(0, 0, 0, 0.04) 2px,
-    rgba(0, 0, 0, 0.04) 4px
+    rgba(0, 0, 0, 0.035) 2px,
+    rgba(0, 0, 0, 0.035) 4px
   );
-  opacity: 0.5;
+  opacity: 0.55;
+}
+
+.omen-box {
+  border-left: 3px solid var(--rune);
+  padding-left: 0.85rem;
+  color: var(--rune);
+  font-style: italic;
 }

@@ -1,65 +1,67 @@
-# Bosque Perdido — Lost Woods Path
+# Bosque del Velo — Lost Woods Path
 
-Mini-juego on-chain para **Pura Vida Arcade**: entras al bosque, eliges un sendero en cada paso y sales solo si aciertas una racha seguida. Un camino incorrecto termina la corrida. La niebla (TTL corto en storage temporal) borra el rastro si te demoras.
+Mini-juego on-chain para **Pura Vida Arcade**: caminas cámaras de un bosque sagrado, lees augurios, cuidas el farol espiritual y eliges un sendero en cada paso. Un fallo cuesta corazones; la niebla (TTL corto) borra el rastro si te demoras. Cinco aciertos abren la Puerta del Guardián.
 
 - **App:** https://lost-woods-path.vercel.app
 - **Red:** Stellar **Testnet** únicamente
-- **Contrato:** `CCJQQI45HLQJNEYWOXRTAFDRWBRVKKNACLBLOGDZ73A62XAXNQVDPLEB`
-- **Explorador:** https://stellar.expert/explorer/testnet/contract/CCJQQI45HLQJNEYWOXRTAFDRWBRVKKNACLBLOGDZ73A62XAXNQVDPLEB
+- **Contrato:** `CBXKTPFPIAJKR6IVGTERNDU6BAAB7TJZQIQKZ647AP4RPMYJSKGKBIZG`
+- **Explorador:** https://stellar.expert/explorer/testnet/contract/CBXKTPFPIAJKR6IVGTERNDU6BAAB7TJZQIQKZ647AP4RPMYJSKGKBIZG
 
-> Ejercicio práctico del Oppia Bootcamp. Estética inspirada en bosques brumosos de aventura; nombres y assets propios (Bosque Perdido / Lost Grove). Sin IP de terceros.
+> Ejercicio práctico del Oppia Bootcamp. Estética de bosque brumoso y santuario (inspiración de mood general de aventuras de bosque sagrado). Nombres, criaturas, ítems y arte son **originales** — sin IP de terceros.
 
 ---
 
 ## Cómo jugar (una línea)
 
-Conecta una wallet en Testnet, inicia una caminata y en cada paso elige Izquierda, Centro o Derecha: cinco aciertos seguidos limpian el bosque; uno fallido (o un TTL vencido) te pierde en la niebla.
+Conecta wallet en Testnet, enciende el farol y elige Izquierda/Centro/Derecha: cuida corazones y luz, usa augurios con cautela, guarda la racha o limpia la Puerta del Guardián en cinco aciertos.
 
 ---
 
-## El contrato
+## Reglas on-chain
 
-Rust + Soroban SDK 28, con el patrón de clase: `__constructor`, `DataKey`, `require_auth`, errores propios y `extend_ttl`.
+| Pieza | Detalle |
+|-------|---------|
+| Senderos | `path` es **u32** `0/1/2` (Izquierda/Centro/Derecha) |
+| Corazones | Empiezas con 3; un fallo resta 1; a 0 → `Lost` |
+| Farol | Empiezas con 6 (máx. 8); cada intento quema 1; un acierto restaura +2 |
+| Augurio | Hint 1/2/3 para el próximo paso; ~2 de 3 veces apunta al camino correcto |
+| Cámaras | 0 Arboleda → 1 Hondonada → 2 Santuario Ámbar → 3 Puerta del Guardián |
+| Clear | Racha de 5 aciertos → `Cleared` + score persistente |
+| Bank | `bank_run` guarda racha/gemas sin clear → `Banked` |
+
+Estados: `Walking` · `Cleared` · `Lost` · `Banked`.
+
+### Funciones
 
 | Función | Quién firma | Qué hace |
 |---------|-------------|----------|
-| `start_run` | jugador | Abre una corrida activa (storage temporal) |
-| `choose_path` | jugador | Elige `Left` / `Center` / `Right` |
-| `get_run` | nadie | Lee la corrida o error si el fog la borró |
-| `get_score` | nadie | Mejor racha y clears del jugador |
-| `global_best` | nadie | Mejor clear visto en este deploy |
-| `paths_to_clear` | nadie | Meta de aciertos (5) |
-
-Estados: `Walking` → `Cleared` o `Lost`.
+| `start_run` | jugador | Abre caminata (storage temporal) |
+| `choose_path` | jugador | Elige sendero (`u32` 0–2) |
+| `bank_run` | jugador | Guarda progreso y cierra la caminata |
+| `get_run` | nadie | Lee corrida o error si el fog la borró |
+| `get_score` | nadie | Mejor racha, clears, gemas, banks |
+| `global_best` | nadie | Mejor clear de este deploy |
+| `steps_to_clear` | nadie | Meta (5) |
 
 ### Camino correcto (entropía del ledger)
 
-Al llamar `start_run`, el contrato guarda un `seed` mezclado de:
-
-1. `env.ledger().sequence()`
-2. `env.ledger().timestamp()`
-3. `env.prng().gen()` (PRNG de Soroban, sembrado por el ledger)
-
-Para el paso `n`, el camino correcto es:
+Al `start_run`, el contrato fija un `seed` con secuencia del ledger + timestamp + PRNG de Soroban. Para el paso `n`:
 
 ```text
 derive(seed, n) = mix(seed, n) % 3
 ```
 
-con una mezcla determinista (`wrapping_mul` / `wrapping_add`). El jugador no elige el seed; dado el seed, cada paso es reproducible. Eso hace el resultado **justo respecto al ledger** y auditable en las pruebas (`derive_path_es_determinista`).
+Justo respecto al ledger y auditable en pruebas. El cliente **debe** enviar el path como `ScU32` (no como enum de símbolos); enviar un `vec[symbol]` provoca `WasmVm InvalidAction`.
 
-> Nota práctica: la simulación de Soroban puede revelar el resultado de una llamada antes de firmarla. Este demo prioriza claridad pedagógica del seed + TTL; un diseño anti-simulación pediría commit-reveal.
+### TTL como mecánica
 
-### TTL como mecánica de juego
+| Dato | Storage | Threshold / extend_to | Rol narrativo |
+|------|---------|------------------------|---------------|
+| Caminata activa | temporary | 100 / 250 ledgers | La niebla: si no juegas, expira → `NoActiveRun` |
+| Tras acertar | temporary renew | 100 / 250 | El farol empuja la niebla |
+| Scores / clears / banks | persistent | 17_280 / 518_400 | El santuario recuerda; `extend_ttl` al actualizar |
 
-| Dato | Storage | Threshold / extend_to | Por qué |
-|------|---------|------------------------|---------|
-| Corrida activa (`Run`) | **temporary** | 100 / 250 ledgers (~8–20 min) | La niebla es real: si no juegas, la entrada expira y `get_run` / `choose_path` fallan con `NoActiveRun` |
-| Tras acertar un paso | temporary renew | mismos 100 / 250 | Cada acierto empuja la niebla: renuevas el TTL corto |
-| Tras perder | temporary renew breve | 100 / 250 | Puedes leer el `Lost`; luego el fog se lo lleva |
-| Score / clears / global best | **persistent** | 17_280 / 518_400 | High scores y clears merecen vida larga; se extienden al actualizar |
-
-Constantes en [`src/lib.rs`](src/lib.rs): `RUN_TTL_*`, `SCORE_TTL_*`, `PATHS_TO_CLEAR`.
+El farol on-chain (recurso que se quema) y el TTL corto cuentan la misma idea: **no puedes quedarte infinito en el velo**.
 
 ---
 
@@ -70,13 +72,11 @@ export DEVELOPER_DIR=/Library/Developer/CommandLineTools   # si hace falta en ma
 cargo test
 ```
 
-Cubre reglas de juego, auth, score, TTL corto en corrida, renovación al acertar, TTL largo tras clear, y expiración al avanzar el ledger pasado `RUN_TTL_EXTEND_TO`.
+Incluye regresión `camino_como_u32_no_trampa`, corazones, farol, bank, TTL y clear del guardián.
 
 ---
 
 ## Frontend
-
-Next.js (App Router) + Tailwind + Stellar Wallets Kit. Solo Testnet.
 
 ```bash
 cd frontend
@@ -84,15 +84,13 @@ npm install
 npm run dev
 ```
 
-Variables opcionales:
-
 ```bash
-NEXT_PUBLIC_CONTRACT_ID=CCJQQI45HLQJNEYWOXRTAFDRWBRVKKNACLBLOGDZ73A62XAXNQVDPLEB
+NEXT_PUBLIC_CONTRACT_ID=CBXKTPFPIAJKR6IVGTERNDU6BAAB7TJZQIQKZ647AP4RPMYJSKGKBIZG
 ```
 
 ---
 
-## Build y deploy del contrato
+## Build y deploy
 
 ```bash
 export DEVELOPER_DIR=/Library/Developer/CommandLineTools
@@ -108,8 +106,10 @@ stellar contract deploy \
 ## Estructura
 
 ```text
-src/lib.rs          contrato
-src/test.rs         pruebas
-frontend/           app Next.js
-README.md           este archivo
+src/lib.rs                     contrato
+src/test.rs                    pruebas
+frontend/src/app/              escena + HUD
+frontend/src/components/       ForestScene (SVG)
+frontend/src/lib/chain.ts      cliente Testnet (path = u32)
+README.md
 ```
